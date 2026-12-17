@@ -3,41 +3,65 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { Usuario, Torneo, Equipo, Partido } from '@/lib/types';
-import { generarLigaRoundRobin, generarEliminacion, generarGrupos, calcularEstadisticas, ordenarEquipos } from '@/lib/fixture';
+import { Torneo } from '@/lib/types';
+import { generarShareHash } from '@/lib/fixture';
+import { useSesion, cerrarSesion } from '@/lib/auth';
+import { listarTorneos, crearTorneoDB, eliminarTorneoDB } from '@/lib/db';
+import { supabaseConfigurado } from '@/lib/supabase';
+import AvisoConfig from '@/components/AvisoConfig';
 
 function generarId(): string {
-  if (typeof window !== 'undefined' && window.crypto?.randomUUID) {
-    return window.crypto.randomUUID();
+  return window.crypto.randomUUID();
+}
+
+/** Torneos que quedaron guardados en este navegador con la versión anterior (localStorage). */
+function torneosLocales(): Torneo[] {
+  const lista: Torneo[] = [];
+  for (let i = 0; i < localStorage.length; i++) {
+    const k = localStorage.key(i);
+    if (k && k.startsWith('futsal_torneos_')) {
+      try {
+        lista.push(...(JSON.parse(localStorage.getItem(k) || '[]') as Torneo[]));
+      } catch { /* ignorar datos corruptos */ }
+    }
   }
-  return `${Date.now().toString(36)}-${Math.random().toString(36).substring(2, 9)}`;
+  return lista;
 }
 
 export default function Dashboard() {
   const router = useRouter();
-  const [usuario, setUsuario] = useState<Usuario | null>(null);
+  const { usuario, loading } = useSesion();
   const [torneos, setTorneos] = useState<Torneo[]>([]);
+  const [cargando, setCargando] = useState(true);
+  const [error, setError] = useState('');
   const [showModal, setShowModal] = useState(false);
+  const [locales, setLocales] = useState<Torneo[]>([]);
+
+  const recargar = useCallback(async () => {
+    try {
+      setTorneos(await listarTorneos());
+      setError('');
+    } catch (e) {
+      console.error(e);
+      setError('No se pudieron cargar tus torneos. Revisa tu conexión o la configuración de Supabase.');
+    } finally {
+      setCargando(false);
+    }
+  }, []);
 
   useEffect(() => {
-    const stored = localStorage.getItem('futsal_current_user');
-    if (!stored) {
+    if (loading) return;
+    if (!usuario) {
       router.push('/login');
       return;
     }
-    setUsuario(JSON.parse(stored));
+    recargar();
+    setLocales(torneosLocales());
+  }, [loading, usuario, router, recargar]);
 
-    const storedTorneos = localStorage.getItem(`futsal_torneos_${JSON.parse(stored).id}`);
-    setTorneos(storedTorneos ? JSON.parse(storedTorneos) : []);
-  }, [router]);
+  if (!supabaseConfigurado) return <AvisoConfig />;
 
-  const guardarTorneos = useCallback((nuevos: Torneo[]) => {
-    if (!usuario) return;
-    localStorage.setItem(`futsal_torneos_${usuario.id}`, JSON.stringify(nuevos));
-    setTorneos(nuevos);
-  }, [usuario]);
-
-  const crearTorneo = (nombre: string, formato: 'liga' | 'eliminacion' | 'grupos', modalidad: string, numGrupos: number) => {
+  const crearTorneo = async (nombre: string, formato: 'liga' | 'eliminacion' | 'grupos', modalidad: string, numGrupos: number) => {
     if (!usuario) return;
 
     const nuevoTorneo: Torneo = {
@@ -52,39 +76,58 @@ export default function Dashboard() {
       partidos: [],
       estado: 'proximo',
       creadoEn: Date.now(),
-      comparteHash: generarId().split('-')[0] + generarId().split('-')[0]
+      comparteHash: generarShareHash()
     };
 
-    guardarTorneos([...torneos, nuevoTorneo]);
-    setShowModal(false);
-
-    // Save to KV (Upstash) if configured
-    fetch('/api/torneo', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(nuevoTorneo),
-    }).catch((e) => {
-      console.log('KV no disponible, solo localStorage');
-    });
+    try {
+      await crearTorneoDB(nuevoTorneo);
+      setTorneos(prev => [...prev, nuevoTorneo]);
+      setShowModal(false);
+    } catch (e) {
+      console.error(e);
+      alert('No se pudo crear el torneo. Intenta de nuevo.');
+    }
   };
 
   const eliminarTorneo = async (id: string) => {
-    if (!confirm('¿Eliminar este torneo?')) return;
-    const torneoAEliminar = torneos.find(t => t.id === id);
-    if (torneoAEliminar) {
-      try {
-        await fetch(`/api/torneo/${torneoAEliminar.comparteHash}`, {
-          method: 'DELETE',
-        });
-      } catch (e) {
-        console.log('KV no disponible para eliminar');
-      }
+    if (!confirm('¿Eliminar este torneo? Esta acción no se puede deshacer.')) return;
+    try {
+      await eliminarTorneoDB(id);
+      setTorneos(prev => prev.filter(t => t.id !== id));
+    } catch (e) {
+      console.error(e);
+      alert('No se pudo eliminar el torneo.');
     }
-    guardarTorneos(torneos.filter(t => t.id !== id));
   };
 
-  const logout = () => {
-    localStorage.removeItem('futsal_current_user');
+  const importarLocales = async () => {
+    if (!usuario) return;
+    const existentes = new Set(torneos.map(t => t.comparteHash));
+    let ok = 0;
+    for (const t of locales) {
+      if (existentes.has(t.comparteHash)) continue;
+      // Nuevo id (el formato antiguo no siempre era UUID); se conserva el link público.
+      const migrado: Torneo = { ...t, id: generarId(), creadorId: usuario.id, creadorNombre: usuario.nombre };
+      try {
+        await crearTorneoDB(migrado);
+        ok++;
+      } catch (e) {
+        console.error('No se pudo importar', t.nombre, e);
+      }
+    }
+    for (let i = localStorage.length - 1; i >= 0; i--) {
+      const k = localStorage.key(i);
+      if (k && (k.startsWith('futsal_torneos_') || k === 'futsal_usuarios' || k === 'futsal_current_user')) {
+        localStorage.removeItem(k);
+      }
+    }
+    setLocales([]);
+    alert(`✓ ${ok} torneo(s) importados a tu cuenta`);
+    recargar();
+  };
+
+  const logout = async () => {
+    await cerrarSesion();
     router.push('/');
   };
 
@@ -108,7 +151,18 @@ export default function Dashboard() {
           </div>
         </div>
 
-        {torneos.length === 0 ? (
+        {error && <div className="alert alert-error">{error}</div>}
+
+        {locales.length > 0 && (
+          <div className="alert alert-success" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '1rem', flexWrap: 'wrap' }}>
+            <span>Encontramos {locales.length} torneo(s) guardados solo en este navegador. ¿Pasarlos a tu cuenta en la nube?</span>
+            <button className="btn btn-primary btn-small" onClick={importarLocales}>☁️ Importar</button>
+          </div>
+        )}
+
+        {cargando ? (
+          <div className="empty-state"><span className="loading" /> Cargando...</div>
+        ) : torneos.length === 0 ? (
           <div className="empty-state">
             <div className="empty-icon">⚡</div>
             <h3>No tienes fixtures aún</h3>

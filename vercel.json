@@ -3,39 +3,7 @@
   "buildCommand": "npm run build",
   "devCommand": "npm run dev",
   "installCommand": "npm install",
-  "regions": ["iad1"],
-  "env": {
-    "UPSTASH_REDIS_REST_URL": "https://eager-gopher-70839.upstash.io",
-    "UPSTASH_REDIS_REST_TOKEN": "gQAAAAAAARS3AAIgcDJmMDY1NDcxMzA0MDE0YWE1YTg3MWJhOGY5YmZlNzRkMQ"
-  },
-  "functions": {
-    "app/api/torneo/[hash]/route.ts": {
-      "memory": 128,
-      "maxDuration": 10
-    },
-    "app/api/torneo/route.ts": {
-      "memory": 128,
-      "maxDuration": 10
-    }
-  },
   "headers": [
-    {
-      "source": "/api/(.*)",
-      "headers": [
-        {
-          "key": "Access-Control-Allow-Origin",
-          "value": "*"
-        },
-        {
-          "key": "Access-Control-Allow-Methods",
-          "value": "GET, POST, PUT, DELETE, OPTIONS"
-        },
-        {
-          "key": "Access-Control-Allow-Headers",
-          "value": "Content-Type, Authorization"
-        }
-      ]
-    },
     {
       "source": "/publico/(.*)",
       "headers": [

@@ -1,20 +1,11 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { useSesion, cerrarSesion } from '@/lib/auth';
 
 export default function Home() {
-  const router = useRouter();
-  const [usuario, setUsuario] = useState<string | null>(null);
-
-  useEffect(() => {
-    const stored = localStorage.getItem('futsal_current_user');
-    if (stored) {
-      const user = JSON.parse(stored);
-      setUsuario(user.nombre);
-    }
-  }, []);
+  const { usuario: sesion } = useSesion();
+  const usuario = sesion?.nombre ?? null;
 
   return (
     <main>
@@ -30,7 +21,7 @@ export default function Home() {
             {usuario ? (
               <>
                 <li><Link href="/dashboard">{usuario}</Link></li>
-                <li><a href="#" onClick={(e) => { e.preventDefault(); localStorage.removeItem('futsal_current_user'); window.location.reload(); }}>Salir</a></li>
+                <li><a href="#" onClick={async (e) => { e.preventDefault(); await cerrarSesion(); window.location.reload(); }}>Salir</a></li>
               </>
             ) : (
               <>
@@ -132,9 +123,9 @@ export default function Home() {
             </div>
 
             <div className="feature-card">
-              <div className="feature-icon">💾</div>
-              <h3>Sin Cuenta</h3>
-              <p>Puedes usarlo sin registrarte. Los datos se guardan en tu navegador. Regístrate para más funciones.</p>
+              <div className="feature-icon">☁️</div>
+              <h3>Guardado en la Nube</h3>
+              <p>Tus torneos quedan en tu cuenta: gestiónalos desde el celular o la PC. El público no necesita cuenta para ver el link.</p>
             </div>
           </div>
         </div>
@@ -173,7 +164,7 @@ export default function Home() {
       <section className="section">
         <div className="section-container" style={{ textAlign: 'center' }}>
           <h2 className="section-title">¿Listo para crear tu fixture?</h2>
-          <p className="section-subtitle">Empieza ahora, sin registro obligatorio</p>
+          <p className="section-subtitle">Crea tu cuenta gratis en segundos</p>
           <div className="hero-buttons" style={{ marginTop: '2rem' }}>
             <Link href="/registro" className="btn btn-primary btn-large">
               ⚡ Crear Fixture Gratis

@@ -483,3 +483,17 @@ export function actualizarTiempo(partidos: Partido[], partidoId: string, minuto:
     return p;
   });
 }
+
+/**
+ * Avanza el reloj de los partidos en juego `segundos` segundos (solo para mostrar).
+ * La vista pública lo usa para que el cronómetro corra suave entre actualizaciones.
+ */
+export function ajustarReloj(partidos: Partido[], segundos: number): Partido[] {
+  const extra = Math.max(0, Math.floor(segundos));
+  if (extra === 0) return partidos;
+  return partidos.map(p => {
+    if (p.estado !== 'en_vivo' || p.tiempo === 'entre_tiempo') return p;
+    const total = (p.minutoActual || 0) * 60 + (p.segundoActual || 0) + extra;
+    return { ...p, minutoActual: Math.floor(total / 60), segundoActual: total % 60 };
+  });
+}
