@@ -1,7 +1,7 @@
 'use client';
 
-import { useState, useEffect, useCallback, useRef } from 'react';
-import { useRouter } from 'next/navigation';
+import { useState, useEffect, useCallback, useRef, Suspense } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { Torneo, Equipo, Partido } from '@/lib/types';
 import { generarLigaRoundRobin, generarEliminacion, generarGrupos, ordenarEquipos, avanzarGanador, iniciarPartido, terminarPartido, actualizarMarcador, pasarEntreTiempo, iniciarSegundoTiempo } from '@/lib/fixture';
@@ -20,8 +20,20 @@ const INTERVALO_RELOJ_MS = 5000;
 
 type EstadoSync = 'ok' | 'guardando' | 'error';
 
-export default function GestionarTorneo({ params }: { params: { id: string } }) {
-  const { id } = params;
+export default function PaginaTorneo() {
+  return (
+    <Suspense fallback={null}>
+      <TorneoDesdeUrl />
+    </Suspense>
+  );
+}
+
+function TorneoDesdeUrl() {
+  const id = useSearchParams().get('id') ?? '';
+  return <GestionarTorneo key={id} id={id} />;
+}
+
+function GestionarTorneo({ id }: { id: string }) {
   const router = useRouter();
   const { usuario, loading } = useSesion();
   const [torneo, setTorneo] = useState<Torneo | null>(null);
@@ -39,7 +51,7 @@ export default function GestionarTorneo({ params }: { params: { id: string } }) 
 
   useEffect(() => {
     // Dominio público fijo (p. ej. https://fixure1.vercel.app) para que el link compartido
-    // nunca sea una URL de previsualización de Vercel, que pide iniciar sesión.
+    // nunca sea una URL de previsualización, que puede pedir iniciar sesión.
     const publico = process.env.NEXT_PUBLIC_SITE_URL?.replace(/\/+$/, '');
     setBaseUrl(publico || window.location.origin);
   }, []);
@@ -236,7 +248,7 @@ export default function GestionarTorneo({ params }: { params: { id: string } }) 
 
   const copiarLink = () => {
     if (!torneo || !baseUrl) return;
-    const link = `${baseUrl}/publico/${torneo.comparteHash}`;
+    const link = `${baseUrl}/publico?h=${torneo.comparteHash}`;
     navigator.clipboard.writeText(link);
     alert('✓ Link copiado');
   };
@@ -262,9 +274,9 @@ export default function GestionarTorneo({ params }: { params: { id: string } }) 
           </div>
             <div className="flex gap-1">
             <button onClick={copiarLink} className="btn btn-secondary btn-small">
-              🔗 {baseUrl}/publico/{torneo.comparteHash}
+              🔗 {baseUrl}/publico?h={torneo.comparteHash}
             </button>
-            <Link href={`${baseUrl}/publico/${torneo.comparteHash}`} target="_blank" className="btn btn-secondary btn-small">
+            <Link href={`${baseUrl}/publico?h=${torneo.comparteHash}`} target="_blank" className="btn btn-secondary btn-small">
               👁 Ver Público
             </Link>
           </div>

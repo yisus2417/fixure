@@ -1,21 +1,9 @@
 {
   "framework": "nextjs",
   "buildCommand": "npm run build",
-  "devCommand": "npm run dev",
   "installCommand": "npm install",
-  "headers": [
-    {
-      "source": "/publico/(.*)",
-      "headers": [
-        {
-          "key": "Cache-Control",
-          "value": "no-cache, no-store, must-revalidate"
-        },
-        {
-          "key": "X-Content-Type-Options",
-          "value": "nosniff"
-        }
-      ]
-    }
+  "redirects": [
+    { "source": "/publico/:hash", "destination": "/publico?h=:hash", "permanent": true },
+    { "source": "/torneo/:id", "destination": "/torneo?id=:id", "permanent": false }
   ]
 }
