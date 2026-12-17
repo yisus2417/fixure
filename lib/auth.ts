@@ -49,6 +49,10 @@ export async function registrar(email: string, password: string, nombre: string)
     },
   });
   if (error) throw new Error(traducirError(error.message));
+  // Con confirmación activa, Supabase no da error si el email ya existe: devuelve un usuario sin identidades.
+  if (data.user && data.user.identities && data.user.identities.length === 0) {
+    throw new Error('Este email ya está registrado. Inicia sesión.');
+  }
   // Si "Confirm email" está activo en Supabase, no hay sesión hasta confirmar el correo.
   return { necesitaConfirmar: !data.session };
 }
@@ -65,7 +69,8 @@ export async function cerrarSesion() {
 function traducirError(msg: string): string {
   const m = msg.toLowerCase();
   if (m.includes('invalid login credentials')) return 'Email o contraseña incorrectos';
-  if (m.includes('email not confirmed')) return 'Confirma tu email antes de ingresar (revisa tu bandeja)';
+  if (m.includes('email not confirmed'))
+    return 'Esta cuenta aún no está confirmada. Revisa tu correo o pide al administrador que la confirme en Supabase.';
   if (m.includes('already registered')) return 'Este email ya está registrado';
   if (m.includes('password should be at least')) return 'La contraseña debe tener al menos 6 caracteres';
   if (m.includes('rate limit')) return 'Demasiados intentos, espera unos minutos';
