@@ -55,6 +55,8 @@ La app es un **sitio 100 % estático** (`next build` genera la carpeta `out/`), 
 5. **Save and Deploy** ✅ Cada `git push` a `master` vuelve a publicar solo.
 6. En Supabase → **Authentication → URL Configuration**, cambia **Site URL** al nuevo dominio.
 
+> **¿Creaste un proyecto de *Workers* en lugar de *Pages*?** También sirve: el archivo `wrangler.jsonc` le indica a `npx wrangler deploy` que publique la carpeta `out/`. En ese caso las variables van en **Settings → Build → Build variables and secrets** (no en *Variables* de runtime), porque se usan al compilar.
+
 > Las variables `NEXT_PUBLIC_*` se insertan al compilar: si cambias alguna, ve a **Deployments → Retry deployment**.
 
 **Rutas:** el panel de un torneo es `/torneo?id=<id>` y el link público `/publico?h=<hash>`. Los links antiguos `/publico/<hash>` redirigen solos (archivo `public/_redirects`).
@@ -94,7 +96,8 @@ futsalfixture/
 │   ├── auth.ts            # Sesión / registro / login
 │   └── db.ts              # Lectura/escritura de torneos + tiempo real
 ├── supabase/schema.sql    # Tablas y seguridad (ejecutar en Supabase)
-├── public/_redirects      # Redirecciones (Cloudflare Pages)
+├── public/_redirects      # Redirecciones (Cloudflare)
+├── wrangler.jsonc         # Config de Cloudflare Workers (sirve out/)
 └── vercel.json            # Config Vercel (opcional)
 ```
 
