@@ -1,6 +1,7 @@
 'use client';
 
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useCallback, useRef, Suspense } from 'react';
+import { useSearchParams } from 'next/navigation';
 import { Torneo } from '@/lib/types';
 import { calcularEstadisticas, ordenarEquipos, ajustarReloj } from '@/lib/fixture';
 import { obtenerTorneoPublico, escucharCambios } from '@/lib/db';
@@ -11,8 +12,20 @@ import AvisoConfig from '@/components/AvisoConfig';
 /** Respaldo por si se pierde la conexión en tiempo real. */
 const REFRESCO_RESPALDO_MS = 15000;
 
-export default function VistaPublica({ params }: { params: { hash: string } }) {
-  const { hash } = params;
+export default function PaginaPublica() {
+  return (
+    <Suspense fallback={null}>
+      <VistaPublicaDesdeUrl />
+    </Suspense>
+  );
+}
+
+function VistaPublicaDesdeUrl() {
+  const hash = useSearchParams().get('h') ?? '';
+  return <VistaPublica key={hash} hash={hash} />;
+}
+
+function VistaPublica({ hash }: { hash: string }) {
   const [base, setBase] = useState<Torneo | null>(null);
   const [recibidoEn, setRecibidoEn] = useState(0);
   const [ahora, setAhora] = useState(Date.now());

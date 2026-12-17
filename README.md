@@ -15,7 +15,7 @@ Plataforma web para crear fixtures de torneos de futsal de forma rápida y senci
 
 ## 🧱 Arquitectura
 
-- **Frontend:** Next.js 14 (desplegado en Vercel)
+- **Frontend:** Next.js 14 exportado como sitio estático (Cloudflare Pages; también funciona en Vercel, Netlify, GitHub Pages o nginx)
 - **Backend:** [Supabase](https://supabase.com) — Postgres + Auth (email/contraseña) + Realtime
 - Cada organizador solo ve/edita sus torneos (Row Level Security).
 - El público ve el torneo con el link `/publico/<hash>` **sin cuenta**, y se actualiza en tiempo real.
@@ -27,7 +27,7 @@ Plataforma web para crear fixtures de torneos de futsal de forma rápida y senci
 2. Ve a **SQL Editor → New query**, pega todo el contenido de [`supabase/schema.sql`](supabase/schema.sql) y dale **Run**.
 3. Ve a **Authentication → Sign In / Providers → Email**:
    - Para empezar rápido, desactiva **Confirm email** (si lo dejas activo, el correo gratuito de Supabase solo envía unos pocos emails por hora).
-4. Ve a **Authentication → URL Configuration** y en **Site URL** pon la URL de Vercel (p. ej. `https://tu-app.vercel.app`).
+4. Ve a **Authentication → URL Configuration** y en **Site URL** pon la URL donde publiques la app (p. ej. `https://fixure.pages.dev`).
 5. Copia de **Project Settings → API**: la **Project URL** y la **anon / publishable key**.
 
 ### 2. Desarrollo local
@@ -37,12 +37,29 @@ npm install
 npm run dev                  # http://localhost:3000
 ```
 
-### 3. Desplegar en Vercel
-1. Importa el repositorio en [vercel.com](https://vercel.com) → New Project.
-2. En **Environment Variables** agrega `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` y `NEXT_PUBLIC_SITE_URL` (tu dominio de producción, p. ej. `https://fixure1.vercel.app`).
-3. **Deploy** ✅
+### 3. Publicar en Cloudflare Pages (gratis)
 
-> **¿El link público pide iniciar sesión en Vercel?** Las URLs de *previsualización* (`fixure1-xxxx-jacm2.vercel.app`) están protegidas por Vercel. Comparte siempre el dominio de producción (`fixure1.vercel.app`). Si aun así lo pide: Vercel → Settings → **Deployment Protection** → desactiva **Vercel Authentication**.
+La app es un **sitio 100 % estático** (`next build` genera la carpeta `out/`), así que se puede alojar en cualquier hosting estático.
+
+1. Entra a [dash.cloudflare.com](https://dash.cloudflare.com) → **Workers & Pages** → **Create** → pestaña **Pages** → **Connect to Git**.
+   (Si solo ves la opción de *Workers*, busca el enlace *"Looking to deploy Pages? Get started"*).
+2. Autoriza GitHub y elige el repositorio **fixure**. Rama de producción: `master`.
+3. Configuración de build:
+   - **Framework preset:** `Next.js (Static HTML Export)`
+   - **Build command:** `npm run build`
+   - **Build output directory:** `out`
+4. **Environment variables** (en *Production* y *Preview*):
+   - `NEXT_PUBLIC_SUPABASE_URL`
+   - `NEXT_PUBLIC_SUPABASE_ANON_KEY`
+   - `NEXT_PUBLIC_SITE_URL` = `https://<nombre-del-proyecto>.pages.dev` (el dominio que te asigna Cloudflare)
+5. **Save and Deploy** ✅ Cada `git push` a `master` vuelve a publicar solo.
+6. En Supabase → **Authentication → URL Configuration**, cambia **Site URL** al nuevo dominio.
+
+> **¿Creaste un proyecto de *Workers* en lugar de *Pages*?** También sirve: el archivo `wrangler.jsonc` le indica a `npx wrangler deploy` que publique la carpeta `out/`. En ese caso las variables van en **Settings → Build → Build variables and secrets** (no en *Variables* de runtime), porque se usan al compilar.
+
+> Las variables `NEXT_PUBLIC_*` se insertan al compilar: si cambias alguna, ve a **Deployments → Retry deployment**.
+
+**Rutas:** el panel de un torneo es `/torneo?id=<id>` y el link público `/publico?h=<hash>`. Los links antiguos `/publico/<hash>` redirigen solos (archivo `public/_redirects`).
 
 > Si ya usabas la versión anterior, al entrar al dashboard aparecerá un botón **☁️ Importar** para subir a tu cuenta los torneos que quedaron guardados en el navegador (se conserva el mismo link público).
 
@@ -70,8 +87,8 @@ futsalfixture/
 │   ├── login/             # Login
 │   ├── registro/          # Registro
 │   ├── dashboard/         # Panel de usuario
-│   ├── torneo/[id]/       # Gestión de torneo
-│   └── publico/[hash]/    # Vista pública
+│   ├── torneo/            # Gestión de torneo (?id=)
+│   └── publico/           # Vista pública (?h=)
 ├── lib/
 │   ├── types.ts           # Tipos TypeScript
 │   ├── fixture.ts         # Generador de fixtures
@@ -79,7 +96,9 @@ futsalfixture/
 │   ├── auth.ts            # Sesión / registro / login
 │   └── db.ts              # Lectura/escritura de torneos + tiempo real
 ├── supabase/schema.sql    # Tablas y seguridad (ejecutar en Supabase)
-└── vercel.json            # Config Vercel
+├── public/_redirects      # Redirecciones (Cloudflare)
+├── wrangler.jsonc         # Config de Cloudflare Workers (sirve out/)
+└── vercel.json            # Config Vercel (opcional)
 ```
 
 ## 🎨 Paleta de Colores (Ing. Electrónica)

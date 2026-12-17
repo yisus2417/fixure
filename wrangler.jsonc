@@ -1,0 +1,12 @@
+// Cloudflare (Workers con archivos estáticos): sirve la carpeta `out/` que genera `npm run build`.
+// Con este archivo, `npx wrangler deploy` no intenta configurar Next.js por su cuenta.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "fixure",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./out",
+    "html_handling": "auto-trailing-slash",
+    "not_found_handling": "404-page"
+  }
+}

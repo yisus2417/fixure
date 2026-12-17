@@ -1,0 +1,3 @@
+# Cloudflare Pages: los links antiguos (/publico/<hash>) siguen funcionando
+/publico/:hash  /publico?h=:hash  301
+/torneo/:id     /torneo?id=:id    302

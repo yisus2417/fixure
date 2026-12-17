@@ -185,10 +185,10 @@ export default function Dashboard() {
                   <span className="match-badge pendiente">{torneo.estado}</span>
                 </div>
                 <div className="flex gap-1" style={{ flexWrap: 'wrap' }}>
-                  <Link href={`/torneo/${torneo.id}`} className="btn btn-primary btn-small" style={{ flex: 1, justifyContent: 'center' }}>
+                  <Link href={`/torneo?id=${torneo.id}`} className="btn btn-primary btn-small" style={{ flex: 1, justifyContent: 'center' }}>
                     Gestionar
                   </Link>
-                  <Link href={`/publico/${torneo.comparteHash}`} className="btn btn-secondary btn-small" target="_blank">
+                  <Link href={`/publico?h=${torneo.comparteHash}`} className="btn btn-secondary btn-small" target="_blank">
                     🔗 Ver
                   </Link>
                   <button onClick={() => eliminarTorneo(torneo.id)} className="btn btn-danger btn-small">
