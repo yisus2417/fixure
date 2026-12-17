@@ -1,108 +1,147 @@
 'use client';
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { Torneo, Equipo, Partido } from '@/lib/types';
-import { generarLigaRoundRobin, generarEliminacion, generarGrupos, calcularEstadisticas, ordenarEquipos, avanzarGanador, iniciarPartido, terminarPartido, actualizarMarcador, actualizarTiempo, pasarEntreTiempo, iniciarSegundoTiempo } from '@/lib/fixture';
+import { generarLigaRoundRobin, generarEliminacion, generarGrupos, ordenarEquipos, avanzarGanador, iniciarPartido, terminarPartido, actualizarMarcador, pasarEntreTiempo, iniciarSegundoTiempo } from '@/lib/fixture';
+import { useSesion } from '@/lib/auth';
+import { obtenerTorneo, guardarTorneoDB, abrirCanalEmisor } from '@/lib/db';
+import { supabaseConfigurado } from '@/lib/supabase';
 import LlaveEliminacion from '@/components/LlaveEliminacion';
+import AvisoConfig from '@/components/AvisoConfig';
 
 function generarId(): string {
-  if (typeof window !== 'undefined' && window.crypto?.randomUUID) {
-    return window.crypto.randomUUID();
-  }
-  return `${Date.now().toString(36)}-${Math.random().toString(36).substring(2, 9)}`;
+  return window.crypto.randomUUID();
 }
+
+/** Cada cuánto se sube a la nube un cambio que es SOLO el cronómetro (ms). */
+const INTERVALO_RELOJ_MS = 5000;
+
+type EstadoSync = 'ok' | 'guardando' | 'error';
 
 export default function GestionarTorneo({ params }: { params: { id: string } }) {
   const { id } = params;
   const router = useRouter();
+  const { usuario, loading } = useSesion();
   const [torneo, setTorneo] = useState<Torneo | null>(null);
-  const [usuario, setUsuario] = useState<any>(null);
   const [tab, setTab] = useState<'equipos' | 'partidos' | 'tabla'>('equipos');
   const [showModalEquipo, setShowModalEquipo] = useState(false);
   const [baseUrl, setBaseUrl] = useState('');
+  const [estadoSync, setEstadoSync] = useState<EstadoSync>('ok');
+
+  // --- cola de guardado: siempre se sube la última versión, en orden ---
+  const ultimoRef = useRef<Torneo | null>(null);
+  const sucioRef = useRef(false);
+  const escribiendoRef = useRef(false);
+  const ultimaEscrituraRef = useRef(0);
+  const canalRef = useRef<{ avisar: () => void; cerrar: () => void } | null>(null);
 
   useEffect(() => {
     setBaseUrl(window.location.origin);
   }, []);
 
   useEffect(() => {
-    const storedUser = localStorage.getItem('futsal_current_user');
-    if (!storedUser) {
+    if (loading) return;
+    if (!usuario) {
       router.push('/login');
       return;
     }
-    setUsuario(JSON.parse(storedUser));
+    obtenerTorneo(id)
+      .then(encontrado => {
+        if (!encontrado) {
+          alert('Torneo no encontrado');
+          router.push('/dashboard');
+          return;
+        }
+        ultimoRef.current = encontrado;
+        setTorneo(encontrado);
+      })
+      .catch(e => {
+        console.error(e);
+        alert('No se pudo cargar el torneo');
+        router.push('/dashboard');
+      });
+  }, [id, loading, usuario, router]);
 
-    const storedTorneos = localStorage.getItem(`futsal_torneos_${JSON.parse(storedUser).id}`);
-    const misTorneos: Torneo[] = storedTorneos ? JSON.parse(storedTorneos) : [];
-    const encontrado = misTorneos.find(t => t.id === id);
+  const hash = torneo?.comparteHash;
+  useEffect(() => {
+    if (!hash) return;
+    canalRef.current = abrirCanalEmisor(hash);
+    return () => {
+      canalRef.current?.cerrar();
+      canalRef.current = null;
+    };
+  }, [hash]);
 
-    if (!encontrado) {
-      alert('Torneo no encontrado');
-      router.push('/dashboard');
-      return;
+  const subir = useCallback(async () => {
+    if (escribiendoRef.current) return;
+    escribiendoRef.current = true;
+    while (sucioRef.current && ultimoRef.current) {
+      sucioRef.current = false;
+      setEstadoSync('guardando');
+      try {
+        await guardarTorneoDB(ultimoRef.current);
+        ultimaEscrituraRef.current = Date.now();
+        canalRef.current?.avisar();
+        setEstadoSync('ok');
+      } catch (e) {
+        console.error('Error guardando en Supabase:', e);
+        sucioRef.current = true; // se reintenta con el próximo cambio
+        setEstadoSync('error');
+        break;
+      }
     }
-    setTorneo(encontrado);
-  }, [id, router]);
+    escribiendoRef.current = false;
+  }, []);
 
+  /** Actualiza la pantalla al instante y sube a la nube. */
+  const guardar = useCallback((actualizado: Torneo, soloReloj = false) => {
+    ultimoRef.current = actualizado;
+    sucioRef.current = true;
+    setTorneo({ ...actualizado });
+    if (!soloReloj || Date.now() - ultimaEscrituraRef.current >= INTERVALO_RELOJ_MS) {
+      subir();
+    }
+  }, [subir]);
+
+  // Avisar si se intenta cerrar la pestaña con cambios sin subir
+  useEffect(() => {
+    const handler = (e: BeforeUnloadEvent) => {
+      if (sucioRef.current) {
+        e.preventDefault();
+        e.returnValue = '';
+      }
+    };
+    window.addEventListener('beforeunload', handler);
+    return () => window.removeEventListener('beforeunload', handler);
+  }, []);
+
+  // Cronómetro de partidos en vivo
   useEffect(() => {
     if (!torneo) return;
     const interval = setInterval(() => {
-      const partidosEnVivo = torneo.partidos.filter(p => p.estado === 'en_vivo' && p.tiempo !== 'entre_tiempo');
-      if (partidosEnVivo.length === 0) return;
+      const actual = ultimoRef.current;
+      if (!actual) return;
+      if (!actual.partidos.some(p => p.estado === 'en_vivo' && p.tiempo !== 'entre_tiempo')) return;
 
-      let actualizado = false;
-      const nuevosPartidos = torneo.partidos.map(p => {
+      const nuevosPartidos = actual.partidos.map(p => {
         if (p.estado === 'en_vivo' && p.tiempo !== 'entre_tiempo') {
           let nuevoMinuto = p.minutoActual || 0;
           let nuevoSegundo = (p.segundoActual || 0) + 1;
-
           if (nuevoSegundo >= 60) {
             nuevoSegundo = 0;
             nuevoMinuto++;
           }
-
-          const limiteMinutos = p.tiempo === 'primer_tiempo' ? 20 : 40;
-
-          if (nuevoMinuto !== p.minutoActual || nuevoSegundo !== p.segundoActual) {
-            actualizado = true;
-            return { ...p, minutoActual: nuevoMinuto, segundoActual: nuevoSegundo };
-          }
+          return { ...p, minutoActual: nuevoMinuto, segundoActual: nuevoSegundo };
         }
         return p;
       });
-
-      if (actualizado) {
-        guardar({ ...torneo, partidos: nuevosPartidos });
-      }
+      guardar({ ...actual, partidos: nuevosPartidos }, true);
     }, 1000);
 
     return () => clearInterval(interval);
-  }, [torneo]);
-
-  const guardar = useCallback(async (actualizado: Torneo) => {
-    if (!usuario) return;
-    const stored = localStorage.getItem(`futsal_torneos_${usuario.id}`);
-    const torneos: Torneo[] = stored ? JSON.parse(stored) : [];
-    const idx = torneos.findIndex(t => t.id === actualizado.id);
-    if (idx !== -1) {
-      torneos[idx] = actualizado;
-      localStorage.setItem(`futsal_torneos_${usuario.id}`, JSON.stringify(torneos));
-      setTorneo({ ...actualizado });
-
-      try {
-        await fetch('/api/torneo', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(actualizado),
-        });
-      } catch (e) {
-        console.log('KV no disponible, solo localStorage');
-      }
-    }
-  }, [usuario]);
+  }, [torneo !== null, guardar]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const agregarEquipo = (nombre: string, color: string) => {
     if (!torneo) return;
@@ -199,6 +238,7 @@ export default function GestionarTorneo({ params }: { params: { id: string } }) 
     alert('✓ Link copiado');
   };
 
+  if (!supabaseConfigurado) return <AvisoConfig />;
   if (!torneo) return <div className="dashboard"><div className="dashboard-container"><span className="loading" /> Cargando...</div></div>;
 
   const equiposOrdenados = ordenarEquipos(torneo.equipos);
@@ -209,7 +249,13 @@ export default function GestionarTorneo({ params }: { params: { id: string } }) 
         <div className="dashboard-header">
           <div>
             <h1 className="dashboard-title">{torneo.nombre}</h1>
-            <p className="text-muted">{torneo.formato} · {torneo.modalidad} · {torneo.equipos.length} equipos</p>
+            <p className="text-muted">
+              {torneo.formato} · {torneo.modalidad} · {torneo.equipos.length} equipos ·{' '}
+              <span style={{ color: estadoSync === 'error' ? 'var(--led-red)' : estadoSync === 'guardando' ? 'var(--copper, #d97706)' : 'var(--led-green)' }}>
+                {estadoSync === 'error' ? '⚠ Sin conexión, se reintentará' : estadoSync === 'guardando' ? '☁ Guardando…' : '☁ Guardado'}
+              </span>
+              {' · '}<Link href="/dashboard">← Mis fixtures</Link>
+            </p>
           </div>
             <div className="flex gap-1">
             <button onClick={copiarLink} className="btn btn-secondary btn-small">

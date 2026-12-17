@@ -1,43 +1,70 @@
 'use client';
 
-import { useState, useEffect } from 'react';
-import { Torneo, Equipo } from '@/lib/types';
-import { calcularEstadisticas, ordenarEquipos } from '@/lib/fixture';
+import { useState, useEffect, useCallback, useRef } from 'react';
+import { Torneo } from '@/lib/types';
+import { calcularEstadisticas, ordenarEquipos, ajustarReloj } from '@/lib/fixture';
+import { obtenerTorneoPublico, escucharCambios } from '@/lib/db';
+import { supabaseConfigurado } from '@/lib/supabase';
 import LlaveEliminacion from '@/components/LlaveEliminacion';
+import AvisoConfig from '@/components/AvisoConfig';
+
+/** Respaldo por si se pierde la conexión en tiempo real. */
+const REFRESCO_RESPALDO_MS = 15000;
 
 export default function VistaPublica({ params }: { params: { hash: string } }) {
   const { hash } = params;
-  const [torneo, setTorneo] = useState<Torneo | null>(null);
+  const [base, setBase] = useState<Torneo | null>(null);
+  const [recibidoEn, setRecibidoEn] = useState(0);
+  const [ahora, setAhora] = useState(Date.now());
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const cargandoRef = useRef(false);
+  const pendienteRef = useRef(false);
 
-  const cargarTorneo = async () => {
-    setError(null);
+  const cargarTorneo = useCallback(async () => {
+    if (cargandoRef.current) {
+      pendienteRef.current = true;
+      return;
+    }
+    cargandoRef.current = true;
     try {
-      const res = await fetch(`/api/torneo/${hash}`);
-      if (res.ok) {
-        const torneoKV = await res.json();
-        const equiposConStats = calcularEstadisticas(torneoKV.equipos, torneoKV.partidos);
-        setTorneo({ ...torneoKV, equipos: equiposConStats });
-        setLoading(false);
-        return;
-      } else {
-        throw new Error(`Error ${res.status}: ${res.statusText}`);
-      }
+      do {
+        pendienteRef.current = false;
+        const t = await obtenerTorneoPublico(hash);
+        setBase(t ? { ...t, equipos: calcularEstadisticas(t.equipos, t.partidos) } : null);
+        setRecibidoEn(Date.now());
+        setError(null);
+      } while (pendienteRef.current);
     } catch (e) {
-      console.error('Error al cargar el torneo desde Upstash:', e);
-      setError(
-        'No se pudo cargar el fixture. Puede que aún no se haya guardado en la nube o que el enlace sea incorrecto.'
-      );
+      console.error('Error al cargar el torneo:', e);
+      setError('No se pudo cargar el fixture. Revisa tu conexión.');
+    } finally {
+      cargandoRef.current = false;
       setLoading(false);
     }
-  };
+  }, [hash]);
 
   useEffect(() => {
+    if (!supabaseConfigurado) return;
     cargarTorneo();
-    const interval = setInterval(cargarTorneo, 500);
-    return () => clearInterval(interval);
-  }, [hash]);
+    const dejar = escucharCambios(hash, cargarTorneo);
+    const respaldo = setInterval(cargarTorneo, REFRESCO_RESPALDO_MS);
+    const alVolver = () => { if (document.visibilityState === 'visible') cargarTorneo(); };
+    document.addEventListener('visibilitychange', alVolver);
+    return () => {
+      dejar();
+      clearInterval(respaldo);
+      document.removeEventListener('visibilitychange', alVolver);
+    };
+  }, [hash, cargarTorneo]);
+
+  // El cronómetro corre en pantalla entre actualizaciones
+  useEffect(() => {
+    const t = setInterval(() => setAhora(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, []);
+
+  const torneo = base && { ...base, partidos: ajustarReloj(base.partidos, Math.min(8, (ahora - recibidoEn) / 1000)) };
 
   const copiarLink = () => {
     navigator.clipboard.writeText(window.location.href);
@@ -48,6 +75,8 @@ export default function VistaPublica({ params }: { params: { hash: string } }) {
     const texto = `⚽ Mira el fixture "${torneo?.nombre}" en vivo: ${window.location.href}`;
     window.open(`https://wa.me/?text=${encodeURIComponent(texto)}`, '_blank');
   };
+
+  if (!supabaseConfigurado) return <AvisoConfig />;
 
   if (loading) {
     return (
@@ -68,8 +97,8 @@ export default function VistaPublica({ params }: { params: { hash: string } }) {
         <div className="public-container">
           <div className="empty-state">
             <div className="empty-icon">🔍</div>
-            <h3>Fixture no encontrado</h3>
-            <p>Este link no es válido o fue eliminado</p>
+            <h3>{error ? 'Sin conexión' : 'Fixture no encontrado'}</h3>
+            <p>{error ?? 'Este link no es válido o fue eliminado'}</p>
           </div>
         </div>
       </div>

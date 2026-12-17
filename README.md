@@ -10,37 +10,54 @@ Plataforma web para crear fixtures de torneos de futsal de forma rápida y senci
 - 🔗 **Compartición via URL** - cualquier persona con el link puede ver los resultados
 - 📊 **Tabla de posiciones** en tiempo real
 - 📱 **100% responsive** - funciona en celulares
-- 💾 **Sin registro obligatorio** - los datos se guardan en tu navegador
+- ☁️ **Guardado en la nube** con cuenta (Supabase); el público no necesita cuenta
 - 🇵🇪 **Hecho en Perú**
 
-## 🚀 Despliegue en Vercel
+## 🧱 Arquitectura
 
-### Opción 1: Desde la web (más fácil)
+- **Frontend:** Next.js 14 (desplegado en Vercel)
+- **Backend:** [Supabase](https://supabase.com) — Postgres + Auth (email/contraseña) + Realtime
+- Cada organizador solo ve/edita sus torneos (Row Level Security).
+- El público ve el torneo con el link `/publico/<hash>` **sin cuenta**, y se actualiza en tiempo real.
 
-1. Sube este repositorio a GitHub
-2. Ve a [vercel.com](https://vercel.com)
-3. "New Project" → Importa tu repositorio
-4. Click **Deploy** ✅
+## 🚀 Puesta en marcha (≈10 minutos)
 
-### Opción 2: Desde CLI
+### 1. Crear el proyecto en Supabase
+1. Entra a [supabase.com](https://supabase.com) → **New project** (región: *South America (São Paulo)*, la más cercana a Perú).
+2. Ve a **SQL Editor → New query**, pega todo el contenido de [`supabase/schema.sql`](supabase/schema.sql) y dale **Run**.
+3. Ve a **Authentication → Sign In / Providers → Email**:
+   - Para empezar rápido, desactiva **Confirm email** (si lo dejas activo, el correo gratuito de Supabase solo envía unos pocos emails por hora).
+4. Ve a **Authentication → URL Configuration** y en **Site URL** pon la URL de Vercel (p. ej. `https://tu-app.vercel.app`).
+5. Copia de **Project Settings → API**: la **Project URL** y la **anon / publishable key**.
 
+### 2. Desarrollo local
 ```bash
-npm i -g vercel
-vercel login
-vercel --prod
-```
-
-## 🛠️ Desarrollo local
-
-```bash
-# Instalar dependencias
+cp .env.example .env.local   # y pega la URL y la anon key
 npm install
-
-# Iniciar desarrollo
-npm run dev
-
-# Abrir http://localhost:3000
+npm run dev                  # http://localhost:3000
 ```
+
+### 3. Desplegar en Vercel
+1. Importa el repositorio en [vercel.com](https://vercel.com) → New Project.
+2. En **Environment Variables** agrega `NEXT_PUBLIC_SUPABASE_URL` y `NEXT_PUBLIC_SUPABASE_ANON_KEY`.
+3. **Deploy** ✅
+
+> Si ya usabas la versión anterior, al entrar al dashboard aparecerá un botón **☁️ Importar** para subir a tu cuenta los torneos que quedaron guardados en el navegador (se conserva el mismo link público).
+
+### ⚠️ Plan gratuito de Supabase
+El proyecto se **pausa tras 7 días sin actividad**. Se reactiva desde el panel de Supabase con un clic. Si usas la app cada semana no pasa nada.
+
+## 🏠 Alternativa: Supabase en tu servidor casero (CasaOS)
+
+Supabase es open source, así que el **mismo código** funciona contra un Supabase auto-hospedado: solo cambian las dos variables de entorno.
+
+```bash
+git clone --depth 1 https://github.com/supabase/supabase
+cd supabase/docker && cp .env.example .env   # cambia TODAS las contraseñas/secretos
+docker compose up -d
+```
+
+Requisitos para que funcione desde internet: ~4 GB de RAM libres, exponerlo con **Cloudflare Tunnel** (evita abrir puertos y funciona aunque tu ISP use CGNAT) con HTTPS, y hacer respaldos de la base de datos. Por eso, para producción se recomienda el Supabase en la nube y dejar el servidor casero para pruebas.
 
 ## 📁 Estructura
 
@@ -55,8 +72,11 @@ futsalfixture/
 │   └── publico/[hash]/    # Vista pública
 ├── lib/
 │   ├── types.ts           # Tipos TypeScript
-│   ├── fixture.ts        # Generador de fixtures
-│   └── hooks.ts          # Hooks de React
+│   ├── fixture.ts         # Generador de fixtures
+│   ├── supabase.ts        # Cliente de Supabase
+│   ├── auth.ts            # Sesión / registro / login
+│   └── db.ts              # Lectura/escritura de torneos + tiempo real
+├── supabase/schema.sql    # Tablas y seguridad (ejecutar en Supabase)
 └── vercel.json            # Config Vercel
 ```
 
@@ -72,10 +92,10 @@ futsalfixture/
 
 ## 💡 Cómo funciona
 
-1. **Sin registro:** Puedes crear fixtures sin crear cuenta
-2. **Con registro:** Regístrate para guardar tus fixtures en el navegador
-3. **Compartir:** Cada fixture tiene un link único para compartir
-4. **Tiempo real:** Cuando actualizas resultados, todos los que ven el link los ven al instante
+1. **Regístrate** con email y contraseña.
+2. **Crea un fixture**, agrega equipos y genera el calendario.
+3. **Comparte** el link público: cualquiera lo ve sin cuenta.
+4. **Tiempo real:** cada cambio (goles, inicio/fin de partido) aparece al instante en el link público; el cronómetro se sincroniza cada 5 s y corre suave en pantalla.
 
 ## 📝 Licencia
 
