@@ -39,8 +39,10 @@ npm run dev                  # http://localhost:3000
 
 ### 3. Desplegar en Vercel
 1. Importa el repositorio en [vercel.com](https://vercel.com) → New Project.
-2. En **Environment Variables** agrega `NEXT_PUBLIC_SUPABASE_URL` y `NEXT_PUBLIC_SUPABASE_ANON_KEY`.
+2. En **Environment Variables** agrega `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` y `NEXT_PUBLIC_SITE_URL` (tu dominio de producción, p. ej. `https://fixure1.vercel.app`).
 3. **Deploy** ✅
+
+> **¿El link público pide iniciar sesión en Vercel?** Las URLs de *previsualización* (`fixure1-xxxx-jacm2.vercel.app`) están protegidas por Vercel. Comparte siempre el dominio de producción (`fixure1.vercel.app`). Si aun así lo pide: Vercel → Settings → **Deployment Protection** → desactiva **Vercel Authentication**.
 
 > Si ya usabas la versión anterior, al entrar al dashboard aparecerá un botón **☁️ Importar** para subir a tu cuenta los torneos que quedaron guardados en el navegador (se conserva el mismo link público).
 

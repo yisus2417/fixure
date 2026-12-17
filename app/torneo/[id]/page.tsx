@@ -38,7 +38,10 @@ export default function GestionarTorneo({ params }: { params: { id: string } }) 
   const canalRef = useRef<{ avisar: () => void; cerrar: () => void } | null>(null);
 
   useEffect(() => {
-    setBaseUrl(window.location.origin);
+    // Dominio público fijo (p. ej. https://fixure1.vercel.app) para que el link compartido
+    // nunca sea una URL de previsualización de Vercel, que pide iniciar sesión.
+    const publico = process.env.NEXT_PUBLIC_SITE_URL?.replace(/\/+$/, '');
+    setBaseUrl(publico || window.location.origin);
   }, []);
 
   useEffect(() => {
@@ -261,7 +264,7 @@ export default function GestionarTorneo({ params }: { params: { id: string } }) 
             <button onClick={copiarLink} className="btn btn-secondary btn-small">
               🔗 {baseUrl}/publico/{torneo.comparteHash}
             </button>
-            <Link href={`/publico/${torneo.comparteHash}`} target="_blank" className="btn btn-secondary btn-small">
+            <Link href={`${baseUrl}/publico/${torneo.comparteHash}`} target="_blank" className="btn btn-secondary btn-small">
               👁 Ver Público
             </Link>
           </div>
